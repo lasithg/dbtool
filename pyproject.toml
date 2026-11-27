@@ -1,0 +1,25 @@
+[project]
+name = "dbtool"
+version = "1.0.0"
+description = "MySQL database manipulation and server-to-server copy tool"
+requires-python = ">=3.8"
+dependencies = [
+    "mysql-connector-python>=8.0.33",
+    "click>=8.1.0",
+    "rich>=13.0.0",
+    "PyYAML>=6.0",
+    "Flask>=3.0.0",
+]
+
+[project.scripts]
+dbtool = "dbtool.cli:main"
+
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools]
+packages = ["dbtool", "dbtool.web"]
+
+[tool.setuptools.package-data]
+"dbtool.web" = ["templates/*.html", "static/*"]

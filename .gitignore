@@ -1,0 +1,18 @@
+# Local config with credentials
+config.yaml
+config.yml
+
+# Dump / temp files
+*.sql.gz
+db_dump/
+dbclone_*/
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+env/
+build/
+dist/

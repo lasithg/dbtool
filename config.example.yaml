@@ -1,0 +1,49 @@
+# Connection profiles for the MySQL DB tool.
+# Copy this file to config.yaml and edit. config.yaml is git-ignored.
+#
+# Define named servers under "servers:". Each command that needs a server
+# takes a profile name (e.g. --server prod) which is looked up here.
+
+servers:
+  local:
+    host: 127.0.0.1
+    port: 3306
+    user: root
+    password: ""        # leave empty to be prompted, or use MYSQL_PWD env var
+    # Path to the mysql client binaries. Needed only if they are not on PATH.
+    # On Windows a typical value is:
+    #   client_path: "C:/Program Files/MySQL/MySQL Server 8.0/bin"
+    client_path: ""
+
+  prod:
+    host: db.example.com
+    port: 3306
+    user: admin
+    password: ""
+    client_path: ""
+
+  staging:
+    host: staging-db.example.com
+    port: 3306
+    user: admin
+    password: ""
+    client_path: ""
+
+# Default options for the clone/copy engine (can be overridden per command).
+clone:
+  # Strategy: streaming | tab | native
+  #   streaming - pipe mysqldump directly into the target mysql client.
+  #               No intermediate file. Best all-round choice for large DBs
+  #               and server-to-server copies.
+  #   tab       - mysqldump --tab (raw TSV files) + mysqlimport. Fastest for
+  #               very large databases; requires filesystem access on the
+  #               source server and FILE privilege.
+  #   native    - pure-Python chunked copy using mysql-connector. No external
+  #               binaries required; slower but portable.
+  strategy: streaming
+  # Extra safety / speed flags for streaming & tab (passed to mysqldump).
+  single_transaction: true    # consistent snapshot for InnoDB, no table locks
+  quick: true                 # stream rows instead of buffering in RAM
+  compress: true              # compress client/server protocol (good over WAN)
+  # For native strategy: rows fetched/inserted per batch.
+  batch_size: 5000

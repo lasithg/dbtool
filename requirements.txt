@@ -1,0 +1,5 @@
+mysql-connector-python>=8.0.33
+click>=8.1.0
+rich>=13.0.0
+PyYAML>=6.0
+Flask>=3.0.0

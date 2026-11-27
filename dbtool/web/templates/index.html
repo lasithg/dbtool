@@ -1,0 +1,190 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>dbtool — web</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+  <header class="topbar">
+    <h1>dbtool <span class="muted">web</span></h1>
+    <span class="muted small">local database manipulation &amp; clone</span>
+  </header>
+
+  <div class="layout">
+    <!-- Sidebar: servers -->
+    <aside class="sidebar">
+      <h2>Servers</h2>
+      <ul id="server-list" class="server-list"></ul>
+    </aside>
+
+    <!-- Main -->
+    <main class="main">
+      <nav class="tabs">
+        <button class="tab active" data-tab="browse">Browse</button>
+        <button class="tab" data-tab="sql">SQL</button>
+        <button class="tab" data-tab="script">Script</button>
+        <button class="tab" data-tab="clone">Clone</button>
+        <button class="tab" data-tab="compare">Compare</button>
+        <button class="tab" data-tab="jobs">Jobs</button>
+      </nav>
+
+      <!-- BROWSE -->
+      <section class="panel active" id="panel-browse">
+        <div class="row">
+          <div class="col">
+            <h3>Databases <span id="browse-server" class="muted small"></span></h3>
+            <div class="toolbar">
+              <button id="new-db-btn" class="btn small">+ New database</button>
+              <button id="refresh-dbs" class="btn small ghost">Refresh</button>
+            </div>
+            <div id="db-list" class="list"></div>
+          </div>
+          <div class="col">
+            <h3>Details <span id="browse-db" class="muted small"></span></h3>
+            <div id="db-info" class="dbinfo muted small">Select a database to see its details.</div>
+            <h3>Tables</h3>
+            <div id="table-list" class="list"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- SQL -->
+      <section class="panel" id="panel-sql">
+        <h3>Run SQL</h3>
+        <div class="toolbar">
+          <label>Server <select id="sql-server"></select></label>
+          <label>Database <select id="sql-db"></select></label>
+          <button id="run-sql" class="btn">Run</button>
+          <button id="stop-sql" class="btn ghost" hidden>Stop</button>
+          <button id="reset-sql" class="btn ghost">Reset</button>
+        </div>
+        <textarea id="sql-text" rows="5" placeholder="SELECT NOW();"></textarea>
+        <div id="sql-status" class="status"></div>
+        <div id="sql-result" class="result-wrap"></div>
+      </section>
+
+      <!-- SCRIPT -->
+      <section class="panel" id="panel-script">
+        <h3>Run SQL script on multiple databases</h3>
+        <p class="muted small">Runs the same script against every selected database on a
+          server. Browse a <code>.sql</code> file or type below.</p>
+        <div class="toolbar">
+          <label>Server <select id="scr-server"></select></label>
+        </div>
+        <div class="row">
+          <div class="col" style="max-width:280px">
+            <div class="toolbar" style="justify-content:space-between">
+              <label class="checkbox"><input type="checkbox" id="scr-all"> Select all</label>
+              <span id="scr-count" class="muted small"></span>
+            </div>
+            <div id="scr-dblist" class="list dbchecks"></div>
+          </div>
+          <div class="col">
+            <div class="toolbar">
+              <input type="file" id="scr-file" accept=".sql,.txt">
+              <button id="scr-clear" class="btn small ghost">Clear</button>
+            </div>
+            <textarea id="scr-sql" rows="12" placeholder="-- type SQL here, or browse a .sql file above"></textarea>
+          </div>
+        </div>
+        <div class="toolbar">
+          <button id="scr-run" class="btn danger">Run on selected databases</button>
+          <button id="scr-stop" class="btn ghost" hidden>Stop</button>
+          <button id="scr-reset" class="btn ghost">Reset</button>
+          <button id="scr-download" class="btn ghost" hidden>Download log</button>
+        </div>
+        <div id="scr-status" class="status"></div>
+        <pre id="scr-log" class="log" hidden></pre>
+      </section>
+
+      <!-- CLONE -->
+      <section class="panel" id="panel-clone">
+        <h3>Clone database</h3>
+        <div class="grid2">
+          <label>Source server <select id="clone-src-server"></select></label>
+          <label>Source database <select id="clone-src-db"></select></label>
+          <label>Target server <select id="clone-tgt-server"></select></label>
+          <label>Target database
+            <select id="clone-tgt-db"></select>
+            <input id="clone-tgt-db-new" placeholder="new database name" hidden>
+          </label>
+          <label>Strategy
+            <select id="clone-strategy">
+              <option value="">(config default)</option>
+              <option value="streaming">streaming</option>
+              <option value="tab">tab</option>
+              <option value="native">native</option>
+            </select>
+          </label>
+          <label>Exclude tables <input id="clone-exclude" placeholder="logs, audit_trail"></label>
+          <label class="checkbox"><input type="checkbox" id="clone-drop"> Drop existing target first</label>
+        </div>
+        <div class="toolbar">
+          <button id="start-clone" class="btn danger">Start clone</button>
+          <button id="stop-clone" class="btn ghost" hidden>Stop</button>
+          <button id="reset-clone" class="btn ghost">Reset</button>
+        </div>
+        <div id="clone-status" class="status"></div>
+        <pre id="clone-log" class="log" hidden></pre>
+      </section>
+
+      <!-- COMPARE -->
+      <section class="panel" id="panel-compare">
+        <h3>Compare schema</h3>
+        <p class="muted small">Generates the SQL to make the <b>target</b> match the
+          <b>source</b> structure (tables, columns, indexes). Review, then apply.</p>
+        <div class="grid2">
+          <label>Source server <select id="cmp-src-server"></select></label>
+          <label>Source database <select id="cmp-src-db"></select></label>
+          <label>Target server <select id="cmp-tgt-server"></select></label>
+          <label>Target database <select id="cmp-tgt-db"></select></label>
+        </div>
+        <div class="toolbar">
+          <button id="run-compare" class="btn">Compare</button>
+          <button id="stop-compare" class="btn ghost" hidden>Stop</button>
+          <button id="reset-compare" class="btn ghost">Reset</button>
+        </div>
+        <div id="cmp-status" class="status"></div>
+        <div id="cmp-result" hidden>
+          <div class="toolbar">
+            <label class="checkbox"><input type="checkbox" id="cmp-destructive"> Include destructive (DROP) statements</label>
+          </div>
+          <div id="cmp-statements" class="log"></div>
+          <div class="toolbar">
+            <button id="apply-diff" class="btn danger">Apply to target</button>
+            <button id="stop-apply" class="btn ghost" hidden>Stop</button>
+            <button id="download-diff" class="btn ghost">Download .sql</button>
+          </div>
+          <div id="cmp-apply-status" class="status"></div>
+          <pre id="cmp-apply-log" class="log" hidden></pre>
+        </div>
+      </section>
+
+      <!-- JOBS -->
+      <section class="panel" id="panel-jobs">
+        <h3>Jobs</h3>
+        <button id="refresh-jobs" class="btn small ghost">Refresh</button>
+        <div id="jobs-list" class="list"></div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Password modal -->
+  <div id="cred-modal" class="modal" hidden>
+    <div class="modal-box">
+      <h3>Password required</h3>
+      <p class="small">Enter the password for server <b id="cred-server"></b>. It is kept only in
+        the running server's memory for this session.</p>
+      <input type="password" id="cred-password" placeholder="Password">
+      <div class="modal-actions">
+        <button id="cred-cancel" class="btn ghost small">Cancel</button>
+        <button id="cred-save" class="btn small">Save</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="{{ url_for('static', filename='app.js') }}"></script>
+</body>
+</html>
