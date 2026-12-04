@@ -121,6 +121,7 @@ async function loadServers() {
       el("div", {}, s.name),
       el("div", { className: "host" }, `${s.host}:${s.port} · ${s.user}`),
       s.has_password ? "" : el("div", { className: "badge" }, "no password"),
+      securityNote(s),
     );
     li.onclick = () => selectServer(s.name);
     if (s.name === state.activeServer) li.classList.add("active");
@@ -137,6 +138,20 @@ async function loadServers() {
   }
 }
 
+// Servers/databases with security_level: advance ask the OS to verify the user.
+function securityNote(s) {
+  if (s.security_level === "advance")
+    return el("div", { className: "host", title: "Every action needs system verification" }, "🔒 advance security");
+  const n = (s.secure_databases || []).length;
+  if (n) return el("div", { className: "host", title: (s.secure_databases || []).join(", ") },
+    `🔒 ${n} secured database${n === 1 ? "" : "s"}`);
+  return "";
+}
+function isSecureDb(server, db) {
+  const s = state.servers.find((x) => x.name === server);
+  return !!s && (s.security_level === "advance" || (s.secure_databases || []).includes(db));
+}
+
 async function selectServer(name) {
   state.activeServer = name;
   state.activeDb = null;
@@ -147,6 +162,7 @@ async function selectServer(name) {
   $("#table-list").innerHTML = "";
   $("#db-info").className = "dbinfo muted small";
   $("#db-info").textContent = "Select a database to see its details.";
+  $("#db-actions").hidden = true;
   $("#sql-server").value = name;
   await loadDatabases();
 }
@@ -162,9 +178,9 @@ async function loadDatabases() {
     if (!dbs.length) box.append(el("div", { className: "list-item muted" }, "No databases"));
     for (const db of dbs) {
       const item = el("div", { className: "list-item" }, el("span", {}, db.name));
-      const del = el("button", { className: "del", title: "Drop database" }, "drop");
-      del.onclick = (e) => { e.stopPropagation(); dropDatabase(db.name); };
-      item.append(del);
+      if (isSecureDb(name, db.name))
+        item.append(el("span", { className: "meta", title: "Needs system verification" }, "🔒 advance"));
+      if (db.name === state.activeDb) item.classList.add("active");
       item.onclick = () => selectDatabase(db.name, item);
       box.append(item);
     }
@@ -176,6 +192,7 @@ function selectDatabase(db, itemNode) {
   document.querySelectorAll("#db-list .list-item").forEach((n) => n.classList.remove("active"));
   if (itemNode) itemNode.classList.add("active");
   $("#browse-db").textContent = `· ${db}`;
+  $("#db-actions").hidden = false;
   loadDbInfo(db);
   loadTables(db);
 }
@@ -234,15 +251,49 @@ async function createDatabase() {
   } catch (e) { alert(e.message); }
 }
 
-async function dropDatabase(db) {
-  if (!confirm(`Permanently DROP database "${db}" on "${state.activeServer}"? This cannot be undone.`))
-    return;
+// Secure drop: the user must type the exact database name before Drop enables.
+function openDropModal() {
+  const db = state.activeDb;
+  if (!db || !state.activeServer) return;
+  $("#drop-db-name").textContent = db;
+  $("#drop-server").textContent = state.activeServer;
+  $("#drop-confirm").value = "";
+  $("#drop-confirm").placeholder = db;
+  $("#drop-status").textContent = "";
+  $("#drop-ok").disabled = true;
+  $("#drop-modal").hidden = false;
+  $("#drop-confirm").focus();
+}
+function closeDropModal() {
+  $("#drop-modal").hidden = true;
+  $("#drop-confirm").value = "";
+}
+function dropConfirmMatches() {
+  return !!state.activeDb && $("#drop-confirm").value === state.activeDb;
+}
+async function dropDatabase() {
+  const db = state.activeDb;
+  if (!dropConfirmMatches()) return;
+  btnBusy("#drop-ok", true, "Dropping…");
+  $("#drop-cancel").disabled = true;
   try {
     await api(`/api/servers/${encodeURIComponent(state.activeServer)}/databases/${encodeURIComponent(db)}`,
-      { method: "DELETE" });
-    if (state.activeDb === db) { $("#table-list").innerHTML = ""; $("#browse-db").textContent = ""; }
+      { method: "DELETE", body: JSON.stringify({ confirm: db }) });
+    closeDropModal();
+    state.activeDb = null;
+    $("#browse-db").textContent = "";
+    $("#table-list").innerHTML = "";
+    $("#db-actions").hidden = true;
+    $("#db-info").className = "dbinfo status ok";
+    $("#db-info").textContent = `Dropped database "${db}".`;
     await loadDatabases();
-  } catch (e) { alert(e.message); }
+  } catch (e) {
+    $("#drop-status").textContent = e.message;
+  } finally {
+    btnBusy("#drop-ok", false);
+    $("#drop-ok").disabled = !dropConfirmMatches();
+    $("#drop-cancel").disabled = false;
+  }
 }
 
 // ------------------------------------------------------------------------ SQL
@@ -669,12 +720,32 @@ async function stopScript() {
   $("#scr-status").textContent = "Stopping…";
   await cancelJob(scrJobId);
 }
-function resetScript() {
+// Clears the last run's status and log only (used before loading a session).
+function resetScriptRun() {
   if (scrPoll) { clearInterval(scrPoll); scrPoll = null; }
   scriptDone();
   $("#scr-status").textContent = ""; $("#scr-status").className = "status";
   $("#scr-log").hidden = true; $("#scr-log").textContent = "";
   $("#scr-download").hidden = true;
+}
+// Reset button: the whole section back to its initial state, loaded session included.
+function resetScript() {
+  resetScriptRun();
+  $("#scr-session").value = "";
+  $("#scr-session-name").value = "";
+  $("#scr-session-sql").checked = true;
+  $("#scr-sql").value = "";
+  $("#scr-file").value = "";
+  $("#scr-all").checked = false;
+  const pw = state.servers.find((s) => s.has_password) || state.servers[0];
+  const server = pw ? pw.name : "";
+  if (server && $("#scr-server").value !== server) {
+    $("#scr-server").value = server;
+    fillScriptDbs(true);
+  } else {
+    document.querySelectorAll("#scr-dblist .scr-db").forEach((c) => { c.checked = false; });
+    updateScriptCount();
+  }
 }
 function downloadScriptLog() {
   const text = $("#scr-log").textContent;
@@ -686,6 +757,85 @@ function downloadScriptLog() {
     `# server: ${server}\n` +
     `# generated: ${new Date().toLocaleString()}\n\n`;
   downloadText(`script_log_${server}_${stamp}.txt`, header + text + "\n");
+}
+
+// ------------------------------------------------------------ script sessions
+let scrSessions = [];
+function scrMsg(text, cls = "") {
+  const st = $("#scr-status");
+  st.className = "status" + (cls ? " " + cls : "");
+  st.textContent = text;
+}
+async function loadScriptSessions(selectName) {
+  const sel = $("#scr-session");
+  const cur = selectName ?? sel.value;
+  try { scrSessions = await api("/api/script-sessions", {}, false); }
+  catch (e) { scrMsg(e.message, "err"); return; }
+  sel.innerHTML = "";
+  sel.append(el("option", { value: "" }, scrSessions.length ? "(choose a session)" : "(no saved sessions)"));
+  for (const s of scrSessions) {
+    const extra = `${s.databases.length} db${s.databases.length === 1 ? "" : "s"}${s.sql ? " + SQL" : ""}`;
+    sel.append(el("option", { value: s.name }, `${s.name} — ${s.server}, ${extra}`));
+  }
+  sel.value = scrSessions.some((s) => s.name === cur) ? cur : "";
+}
+async function loadScriptSession() {
+  const name = $("#scr-session").value;
+  const s = scrSessions.find((x) => x.name === name);
+  if (!s) { scrMsg("Choose a session to load.", "err"); return; }
+  if (!state.servers.some((x) => x.name === s.server)) {
+    scrMsg(`Server "${s.server}" from this session is not in the config.`, "err"); return;
+  }
+  resetScriptRun();
+  $("#scr-server").value = s.server;
+  await fillScriptDbs(true);
+  if ($("#scr-dblist").dataset.loadedFor !== s.server) {
+    scrMsg(`Could not load databases for "${s.server}" — session not applied.`, "err"); return;
+  }
+  const wanted = new Set(s.databases);
+  const boxes = [...document.querySelectorAll("#scr-dblist .scr-db")];
+  boxes.forEach((c) => { c.checked = wanted.has(c.value); });
+  const found = new Set(boxes.map((c) => c.value));
+  const missing = s.databases.filter((d) => !found.has(d));
+  $("#scr-all").checked = boxes.length > 0 && boxes.every((c) => c.checked);
+  updateScriptCount();
+  if (s.sql) { $("#scr-sql").value = s.sql; $("#scr-file").value = ""; }
+  $("#scr-session-name").value = s.name;
+  $("#scr-session-sql").checked = !!s.sql;
+  const parts = [`Loaded session "${s.name}".`];
+  if (!s.sql) parts.push("No SQL saved — enter or browse a script.");
+  if (missing.length) parts.push(`Not found on server: ${missing.join(", ")}.`);
+  scrMsg(parts.join(" "), missing.length ? "err" : "ok");
+}
+async function saveScriptSession() {
+  const name = $("#scr-session-name").value.trim();
+  const server = $("#scr-server").value;
+  const databases = scriptSelectedDbs();
+  const includeSql = $("#scr-session-sql").checked;
+  const sql = $("#scr-sql").value;
+  if (!name) { scrMsg("Enter a session name.", "err"); $("#scr-session-name").focus(); return; }
+  if (!databases.length) { scrMsg("Select at least one database.", "err"); return; }
+  if (scrSessions.some((s) => s.name === name) && !confirm(`Overwrite session "${name}"?`)) return;
+  btnBusy("#scr-session-save", true, "Saving…");
+  try {
+    await api("/api/script-sessions", {
+      method: "POST",
+      body: JSON.stringify({ name, server, databases, sql: includeSql ? sql : null }),
+    }, false);
+    await loadScriptSessions(name);
+    scrMsg(`Saved session "${name}" (${databases.length} database(s)${includeSql && sql.trim() ? " + SQL" : ""}).`, "ok");
+  } catch (e) { scrMsg(e.message, "err"); }
+  finally { btnBusy("#scr-session-save", false); }
+}
+async function deleteScriptSession() {
+  const name = $("#scr-session").value;
+  if (!name) { scrMsg("Choose a session to delete.", "err"); return; }
+  if (!confirm(`Delete session "${name}"? This cannot be undone.`)) return;
+  try {
+    await api(`/api/script-sessions/${encodeURIComponent(name)}`, { method: "DELETE" }, false);
+    await loadScriptSessions("");
+    scrMsg(`Deleted session "${name}".`, "ok");
+  } catch (e) { scrMsg(e.message, "err"); }
 }
 
 // ----------------------------------------------------------------------- jobs
@@ -728,6 +878,14 @@ function init() {
   setupTabs();
   $("#refresh-dbs").onclick = loadDatabases;
   $("#new-db-btn").onclick = createDatabase;
+  $("#drop-db-btn").onclick = openDropModal;
+  $("#drop-cancel").onclick = closeDropModal;
+  $("#drop-ok").onclick = dropDatabase;
+  $("#drop-confirm").addEventListener("input", () => { $("#drop-ok").disabled = !dropConfirmMatches(); });
+  $("#drop-confirm").addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && dropConfirmMatches()) dropDatabase();
+    if (e.key === "Escape") closeDropModal();
+  });
   $("#run-sql").onclick = runSql;
   $("#start-clone").onclick = startClone;
   $("#run-compare").onclick = runCompare;
@@ -772,6 +930,10 @@ function init() {
   });
   $("#scr-clear").addEventListener("click", () => { $("#scr-sql").value = ""; $("#scr-file").value = ""; });
   $("#scr-run").addEventListener("click", runScript);
+  $("#scr-session-load").addEventListener("click", loadScriptSession);
+  $("#scr-session-save").addEventListener("click", saveScriptSession);
+  $("#scr-session-delete").addEventListener("click", deleteScriptSession);
+  loadScriptSessions();
   $("#cred-save").onclick = saveCred;
   $("#cred-cancel").onclick = cancelCred;
   $("#cred-password").addEventListener("keydown", (e) => { if (e.key === "Enter") saveCred(); });

@@ -5,7 +5,7 @@ from __future__ import annotations
 import os
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Dict, Optional
+from typing import Any, Dict, FrozenSet, Optional
 
 import yaml
 
@@ -20,9 +20,17 @@ class ServerProfile:
     user: str = "root"
     password: str = ""
     client_path: str = ""
+    # "advance" -> every action on this server needs OS user verification.
+    security_level: str = "standard"
+    # Databases that need OS user verification even when the server is standard.
+    secure_databases: FrozenSet[str] = frozenset()
 
     @classmethod
     def from_dict(cls, name: str, data: Dict[str, Any]) -> "ServerProfile":
+        secure = set()
+        for db, opts in (data.get("databases") or {}).items():
+            if _security_level(f"servers.{name}.databases.{db}", (opts or {}).get("security_level")) == ADVANCE:
+                secure.add(str(db))
         return cls(
             name=name,
             host=str(data.get("host", "127.0.0.1")),
@@ -30,7 +38,49 @@ class ServerProfile:
             user=str(data.get("user", "root")),
             password=str(data.get("password", "") or ""),
             client_path=str(data.get("client_path", "") or ""),
+            security_level=_security_level(f"servers.{name}", data.get("security_level")),
+            secure_databases=frozenset(secure),
         )
+
+    @property
+    def is_advance(self) -> bool:
+        return self.security_level == ADVANCE
+
+    def needs_verification(self, database: Optional[str] = None) -> bool:
+        """True if an action on this server (optionally scoped to one database)
+        must pass OS user verification."""
+        if self.is_advance:
+            return True
+        return database is not None and database in self.secure_databases
+
+    @property
+    def has_secure_databases(self) -> bool:
+        return self.is_advance or bool(self.secure_databases)
+
+
+DEFAULT_REAUTH_SECONDS = 3600
+
+
+def _reauth_seconds(value: Any) -> int:
+    if value is None or value == "":
+        return DEFAULT_REAUTH_SECONDS
+    try:
+        return max(0, int(value))
+    except (TypeError, ValueError):
+        raise ValueError(f"Invalid security.reauth_seconds '{value}': use a whole number of seconds.")
+
+
+STANDARD = "standard"
+ADVANCE = "advance"
+
+
+def _security_level(where: str, value: Any) -> str:
+    level = str(value or STANDARD).strip().lower()
+    if level not in (STANDARD, ADVANCE):
+        raise ValueError(
+            f"Invalid security_level '{value}' at {where}: use 'standard' or 'advance'."
+        )
+    return level
 
 
 @dataclass
@@ -58,6 +108,8 @@ class Config:
     servers: Dict[str, ServerProfile] = field(default_factory=dict)
     clone: CloneDefaults = field(default_factory=CloneDefaults)
     source_path: Optional[Path] = None
+    # Seconds a successful OS verification is remembered (0 = every action).
+    security_reauth_seconds: int = DEFAULT_REAUTH_SECONDS
 
     def get_server(self, name: str) -> ServerProfile:
         if name not in self.servers:
@@ -99,7 +151,11 @@ def load_config(explicit: Optional[str] = None) -> Config:
         for name, data in (raw.get("servers") or {}).items()
     }
     clone = CloneDefaults.from_dict(raw.get("clone") or {})
-    return Config(servers=servers, clone=clone, source_path=path)
+    security = raw.get("security") or {}
+    return Config(
+        servers=servers, clone=clone, source_path=path,
+        security_reauth_seconds=_reauth_seconds(security.get("reauth_seconds")),
+    )
 
 
 def resolve_password(profile: ServerProfile) -> str:

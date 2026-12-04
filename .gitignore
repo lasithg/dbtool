@@ -16,3 +16,6 @@ venv/
 env/
 build/
 dist/
+
+# Saved Script-tab sessions
+script_sessions.json

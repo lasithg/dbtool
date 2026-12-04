@@ -195,6 +195,19 @@ Notes:
   prompt and keeps the value only in the running server's memory — it is never
   written to disk. This also means the server never blocks on an interactive
   prompt.
+- **Advance security (OS verification).** Set `security_level: advance` on a
+  server in `config.yaml` to make every web-UI action on it (browse, details,
+  SQL, script, create/drop, clone, compare/apply) first pass the operating
+  system's own user verification — Windows Hello (PIN, fingerprint, face),
+  Touch ID / password on macOS (needs `pyobjc-framework-LocalAuthentication`),
+  or polkit on Linux. To secure only some databases, list them under the server:
+  `databases: { billing: { security_level: advance } }`. Free-form SQL on a
+  server with any secured database is verified too, since SQL can reach every
+  database on the server. Each action type is granted separately — browse,
+  create, drop, sql, script, clone, compare, apply: the first of each asks, and
+  that grant is remembered for that server/database for
+  `security.reauth_seconds` (default `3600`, one hour). Confirming a browse never
+  allows a drop. Set `0` to be asked on every action. The CLI does not apply this check.
 - **Safe execution controls.** On the SQL, Script, Clone and Compare tabs the
   action button disables itself while running (no accidental double-submit),
   a **Stop** button cancels the work (aborts the request for a SQL query;

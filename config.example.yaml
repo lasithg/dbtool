@@ -21,6 +21,11 @@ servers:
     user: admin
     password: ""
     client_path: ""
+    # security_level: standard (default) | advance
+    # advance -> in the web UI, every action on this server must first pass the
+    # operating system's own user verification (Windows Hello PIN / fingerprint /
+    # face / password, Touch ID or password on macOS, polkit on Linux).
+    security_level: advance
 
   staging:
     host: staging-db.example.com
@@ -28,6 +33,22 @@ servers:
     user: admin
     password: ""
     client_path: ""
+    # Per-database security: only the listed databases need OS verification.
+    # Free-form SQL (SQL tab, Script tab) on a server with any secured database
+    # is verified too, because SQL can reach any database on the server.
+    databases:
+      billing:
+        security_level: advance
+
+# Optional: how long a successful OS verification is remembered for servers and
+# databases with security_level: advance. Each action type is granted
+# separately: the first browse asks, then browsing runs without asking until
+# this expires; the first drop asks again, then drops run without asking; the
+# same for create, sql, script, clone, compare and apply.
+# Default 3600 (1 hour). 0 asks on every action (one click that fires several
+# requests at once still asks only once).
+security:
+  reauth_seconds: 3600
 
 # Default options for the clone/copy engine (can be overridden per command).
 clone:

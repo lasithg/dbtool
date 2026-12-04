@@ -78,7 +78,6 @@ textarea { width: 100%; font-family: ui-monospace, Consolas, monospace; resize: 
 .list-item:hover { background: var(--panel2); }
 .list-item.active { background: var(--panel2); }
 .list-item .meta { font-size: 11px; color: var(--muted); }
-.list-item .del { color: var(--danger); background: none; border: none; cursor: pointer; font-size: 12px; }
 .dbinfo {
   border: 1px solid var(--border); border-radius: 8px; padding: .6rem .75rem;
   margin-bottom: 1rem; background: var(--panel);

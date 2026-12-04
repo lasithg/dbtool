@@ -43,6 +43,9 @@
           </div>
           <div class="col">
             <h3>Details <span id="browse-db" class="muted small"></span></h3>
+            <div class="toolbar" id="db-actions" hidden>
+              <button id="drop-db-btn" class="btn small danger">Drop database</button>
+            </div>
             <div id="db-info" class="dbinfo muted small">Select a database to see its details.</div>
             <h3>Tables</h3>
             <div id="table-list" class="list"></div>
@@ -70,6 +73,14 @@
         <h3>Run SQL script on multiple databases</h3>
         <p class="muted small">Runs the same script against every selected database on a
           server. Browse a <code>.sql</code> file or type below.</p>
+        <div class="toolbar">
+          <label>Session <select id="scr-session"></select></label>
+          <button id="scr-session-load" class="btn small">Load</button>
+          <button id="scr-session-delete" class="btn small ghost">Delete</button>
+          <label>Save as <input id="scr-session-name" placeholder="session name" maxlength="100"></label>
+          <label class="checkbox"><input type="checkbox" id="scr-session-sql" checked> Include SQL</label>
+          <button id="scr-session-save" class="btn small ghost">Save session</button>
+        </div>
         <div class="toolbar">
           <label>Server <select id="scr-server"></select></label>
         </div>
@@ -181,6 +192,22 @@
       <div class="modal-actions">
         <button id="cred-cancel" class="btn ghost small">Cancel</button>
         <button id="cred-save" class="btn small">Save</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Drop database modal -->
+  <div id="drop-modal" class="modal" hidden>
+    <div class="modal-box">
+      <h3>Drop database</h3>
+      <p class="small">This permanently deletes <b id="drop-db-name"></b> on server
+        <b id="drop-server"></b>, with all its tables and data. It cannot be undone.</p>
+      <p class="small">Type the database name to confirm.</p>
+      <input id="drop-confirm" autocomplete="off" spellcheck="false">
+      <div id="drop-status" class="status err"></div>
+      <div class="modal-actions">
+        <button id="drop-cancel" class="btn ghost small">Cancel</button>
+        <button id="drop-ok" class="btn danger small" disabled>Drop database</button>
       </div>
     </div>
   </div>
